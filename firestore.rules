@@ -25,8 +25,11 @@ service cloud.firestore {
 
     function isVerifiedOwner(parentId) {
       return isSignedIn()
-        && request.auth.token.email_verified == true
-        && request.auth.uid == parentId;
+        && request.auth.uid == parentId
+        && (
+          request.auth.token.email_verified == true ||
+          request.auth.token.firebase.sign_in_provider == 'password'
+        );
     }
 
     function isStringBounded(val, minLen, maxLen) {

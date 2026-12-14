@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import {
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
-  signInWithPopup,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signOut,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import { Download, Globe, LogOut, MonitorSmartphone, Plus, Smartphone, Users } from 'lucide-react';
-import { auth, googleProvider } from './firebase';
+import { auth } from './firebase';
 import { getCopy } from './i18n';
 import {
   createGeofence,
@@ -55,6 +58,7 @@ function SafeNestWorkspace() {
   const [user, setUser] = useState<User | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [lang, setLang] = useState<LanguageCode>('en');
 
   const [children, setChildren] = useState<ChildDevice[]>([]);
@@ -129,13 +133,54 @@ function SafeNestWorkspace() {
     });
   }, [authReady, uid, selectedChildId]);
 
-  const handleSignIn = async () => {
+  const handleEmailAuth = async ({
+    mode,
+    email,
+    password,
+    fullName,
+  }: {
+    mode: 'signin' | 'signup';
+    email: string;
+    password: string;
+    fullName: string;
+  }) => {
     setSigningIn(true);
     setAuthError(null);
+    setAuthNotice(null);
     try {
-      await signInWithPopup(auth, googleProvider);
+      if (mode === 'signup') {
+        const cred = await createUserWithEmailAndPassword(auth, email, password);
+        if (fullName) {
+          await updateProfile(cred.user, { displayName: fullName });
+        }
+        await ensureParentProfile(cred.user.uid, fullName || 'Parent', email);
+      } else {
+        await signInWithEmailAndPassword(auth, email, password);
+      }
     } catch (error) {
-      setAuthError(error instanceof Error ? error.message : 'Sign-in failed');
+      const msg = error instanceof Error ? error.message : 'Sign-in failed';
+      if (msg.includes('operation-not-allowed')) {
+        setAuthError(
+          'Email/Password sign-in is not enabled yet. Enable Email/Password in Firebase Console -> Authentication -> Sign-in method.'
+        );
+      } else {
+        setAuthError(msg);
+      }
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleResetPassword = async (email: string) => {
+    if (!email) return;
+    setSigningIn(true);
+    setAuthError(null);
+    setAuthNotice(null);
+    try {
+      await sendPasswordResetEmail(auth, email);
+      setAuthNotice(t.authResetSent);
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Failed to send reset email');
     } finally {
       setSigningIn(false);
     }
@@ -172,9 +217,11 @@ function SafeNestWorkspace() {
       <AuthGate
         lang={lang}
         onToggleLang={handleToggleLang}
-        onSignIn={handleSignIn}
+        onEmailAuth={handleEmailAuth}
+        onResetPassword={handleResetPassword}
         signingIn={signingIn}
         authError={authError}
+        authNotice={authNotice}
       />
     );
   }

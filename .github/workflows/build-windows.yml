@@ -30,7 +30,11 @@ jobs:
       - name: Build SafeNest web bundle
         shell: pwsh
         run: |
-          npm ci
+          if (Test-Path package-lock.json) {
+            npm ci
+          } else {
+            npm install --no-audit --no-fund
+          }
           npm run build
           if (Test-Path windows/dist) { Remove-Item -Recurse -Force windows/dist }
           Copy-Item -Recurse -Force dist windows/dist
@@ -41,6 +45,8 @@ jobs:
 
       - name: Package Windows EXE (Installer & Portable)
         working-directory: windows
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npx electron-builder --win nsis portable --x64
 
       - name: Upload SafeNest Windows Installer EXE

@@ -1,22 +1,18 @@
 package com.safenest.parent
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -27,52 +23,40 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.auth.api.signin.GoogleSignInOptions
-import com.google.android.gms.common.api.ApiException
-import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.auth.OAuthProvider
+import com.google.firebase.auth.UserProfileChangeRequest
 import com.safenest.core.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
-import java.security.MessageDigest
 import kotlin.random.Random
 
-private const val SAFENEST_DEBUG_SHA1 = "C1:BD:BC:B0:F8:AE:23:66:43:DB:D4:47:8F:1F:B7:A6:7B:CC:B3:B9"
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
-
-@Suppress("DEPRECATION")
-private fun readApkSha1(context: Context): String? {
-    return try {
-        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val info = context.packageManager.getPackageInfo(
-                context.packageName,
-                PackageManager.GET_SIGNING_CERTIFICATES
-            )
-            info.signingInfo?.apkContentsSigners
-        } else {
-            val info = context.packageManager.getPackageInfo(
-                context.packageName,
-                PackageManager.GET_SIGNATURES
-            )
-            info.signatures
+private fun formatParentAuthError(e: Exception): String {
+    if (e is FirebaseAuthException) {
+        return when (e.errorCode) {
+            "ERROR_OPERATION_NOT_ALLOWED" ->
+                "Email/Password sign-in is disabled in Firebase Console. Enable Email/Password under Authentication -> Sign-in method."
+            "ERROR_INVALID_EMAIL" -> "Please enter a valid email address."
+            "ERROR_USER_NOT_FOUND", "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL" ->
+                "Incorrect email or password."
+            "ERROR_EMAIL_ALREADY_IN_USE" ->
+                "An account with this email already exists. Switch to Sign In."
+            "ERROR_WEAK_PASSWORD" -> "Password must be at least 6 characters."
+            "ERROR_TOO_MANY_REQUESTS" -> "Too many attempts. Please wait a moment and try again."
+            else -> e.localizedMessage ?: "Authentication failed (${e.errorCode})."
         }
-        val certBytes = signatures?.firstOrNull()?.toByteArray() ?: return null
-        val digest = MessageDigest.getInstance("SHA-1").digest(certBytes)
-        digest.joinToString(":") { "%02X".format(it) }
-    } catch (_: Exception) {
-        null
     }
+    val msg = e.localizedMessage ?: e.message ?: ""
+    if (msg.contains("operation-not-allowed", ignoreCase = true)) {
+        return "Email/Password sign-in is disabled in Firebase Console. Enable Email/Password under Authentication -> Sign-in method."
+    }
+    return msg.ifBlank { "Sign-in failed. Please try again." }
 }
 
 class ParentMainActivity : ComponentActivity() {
@@ -99,10 +83,10 @@ class ParentMainActivity : ComponentActivity() {
 
 @Composable
 fun ParentAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var currentUser by remember { mutableStateOf<FirebaseUser?>(auth.currentUser) }
     var authError by remember { mutableStateOf<String?>(null) }
+    var authNotice by remember { mutableStateOf<String?>(null) }
     var signingIn by remember { mutableStateOf(false) }
 
     DisposableEffect(auth) {
@@ -114,7 +98,7 @@ fun ParentAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
                     runCatching {
                         repo.ensureParentProfile(
                             uid = user.uid,
-                            displayName = user.displayName ?: "Parent",
+                            displayName = user.displayName?.takeIf { it.isNotBlank() } ?: "Parent",
                             email = user.email ?: "parent@example.com"
                         )
                     }
@@ -125,97 +109,81 @@ fun ParentAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
         onDispose { auth.removeAuthStateListener(listener) }
     }
 
-    val googleSignInClient = remember {
-        val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-            .requestIdToken(FirebaseConfigProvider.webClientId())
-            .requestEmail()
-            .build()
-        GoogleSignIn.getClient(context, gso)
-    }
-
-    fun launchBrowserSignIn() {
-        val activity = context.findActivity()
-        if (activity == null) {
-            authError = "Unable to launch browser sign-in."
-            return
-        }
-        scope.launch {
-            signingIn = true
-            authError = null
-            try {
-                val provider = OAuthProvider.newBuilder("google.com").build()
-                auth.startActivityForSignInWithProvider(activity, provider).await()
-            } catch (e: Exception) {
-                val actualSha1 = readApkSha1(context) ?: "unknown"
-                authError = "Google sign-in failed: ${e.localizedMessage ?: "Unknown error"} (pkg=${context.packageName}, sha1=$actualSha1)"
-            } finally {
-                signingIn = false
-            }
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        val pending = auth.pendingAuthResult
-        if (pending != null) {
-            signingIn = true
-            try {
-                pending.await()
-                authError = null
-            } catch (e: Exception) {
-                authError = e.localizedMessage ?: "Pending Google sign-in failed."
-            } finally {
-                signingIn = false
-            }
-        }
-    }
-
-    val launcher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        scope.launch {
-            signingIn = true
-            try {
-                val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
-                val account = task.getResult(ApiException::class.java)
-                val idToken = account.idToken
-                if (idToken != null) {
-                    val credential = GoogleAuthProvider.getCredential(idToken, null)
-                    auth.signInWithCredential(credential).await()
-                    authError = null
-                } else {
-                    authError = "Missing Google ID token."
-                }
-            } catch (e: ApiException) {
-                val actualSha1 = readApkSha1(context) ?: "unknown"
-                if (e.statusCode == CommonStatusCodes.DEVELOPER_ERROR && actualSha1 == SAFENEST_DEBUG_SHA1) {
-                    signingIn = false
-                    launchBrowserSignIn()
-                    return@launch
-                }
-                authError = when (e.statusCode) {
-                    CommonStatusCodes.DEVELOPER_ERROR ->
-                        "Error 10: This APK was signed with an old key ($actualSha1). Push the latest code to GitHub, rebuild the APK, and install the new build — or tap 'Continue with Google (Browser)' below."
-                    12501 -> "Sign-in was canceled."
-                    else -> "Google Sign-In failed (code ${e.statusCode}): ${e.localizedMessage ?: "Unknown error"}"
-                }
-            } catch (e: Exception) {
-                authError = e.localizedMessage ?: "Sign-in failed."
-            } finally {
-                signingIn = false
-            }
-        }
-    }
-
     val user = currentUser
     if (user == null) {
         ParentSignInScreen(
             signingIn = signingIn,
             error = authError,
-            onSignInClick = {
+            notice = authNotice,
+            onClearMessages = {
                 authError = null
-                launcher.launch(googleSignInClient.signInIntent)
+                authNotice = null
             },
-            onBrowserSignInClick = { launchBrowserSignIn() }
+            onSubmit = { isSignUp, fullName, email, password ->
+                val cleanEmail = email.trim()
+                if (cleanEmail.isEmpty() || password.isEmpty()) {
+                    authError = "Please enter both email and password."
+                    return@ParentSignInScreen
+                }
+                if (isSignUp && password.length < 6) {
+                    authError = "Password must be at least 6 characters."
+                    return@ParentSignInScreen
+                }
+                scope.launch {
+                    signingIn = true
+                    authError = null
+                    authNotice = null
+                    try {
+                        if (isSignUp) {
+                            val res = auth.createUserWithEmailAndPassword(cleanEmail, password).await()
+                            val createdUser = res.user
+                            val cleanName = fullName.trim().ifBlank { cleanEmail.substringBefore("@") }
+                            if (createdUser != null) {
+                                runCatching {
+                                    createdUser.updateProfile(
+                                        UserProfileChangeRequest.Builder()
+                                            .setDisplayName(cleanName)
+                                            .build()
+                                    ).await()
+                                }
+                                runCatching {
+                                    repo.ensureParentProfile(
+                                        uid = createdUser.uid,
+                                        displayName = cleanName,
+                                        email = createdUser.email ?: cleanEmail
+                                    )
+                                }
+                            }
+                        } else {
+                            auth.signInWithEmailAndPassword(cleanEmail, password).await()
+                        }
+                    } catch (e: Exception) {
+                        authError = formatParentAuthError(e)
+                    } finally {
+                        signingIn = false
+                    }
+                }
+            },
+            onResetPassword = { email ->
+                val cleanEmail = email.trim()
+                if (cleanEmail.isEmpty()) {
+                    authError = "Enter your email address first to reset your password."
+                    return@ParentSignInScreen
+                }
+                scope.launch {
+                    signingIn = true
+                    authError = null
+                    authNotice = null
+                    try {
+                        auth.sendPasswordResetEmail(cleanEmail).await()
+                        authNotice = "Password reset link sent to $cleanEmail."
+                    } catch (e: Exception) {
+                        authError = formatParentAuthError(e)
+                    } finally {
+                        signingIn = false
+                    }
+                }
+            }
         )
     } else {
         ParentConsoleScreen(
@@ -223,7 +191,6 @@ fun ParentAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
             repo = repo,
             onSignOut = {
                 auth.signOut()
-                googleSignInClient.signOut()
             }
         )
     }
@@ -233,13 +200,23 @@ fun ParentAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
 fun ParentSignInScreen(
     signingIn: Boolean,
     error: String?,
-    onSignInClick: () -> Unit,
-    onBrowserSignInClick: () -> Unit
+    notice: String?,
+    onClearMessages: () -> Unit,
+    onSubmit: (isSignUp: Boolean, fullName: String, email: String, password: String) -> Unit,
+    onResetPassword: (email: String) -> Unit
 ) {
+    var isSignUp by remember { mutableStateOf(false) }
+    var fullName by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFFF8FAFC)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
                 .padding(24.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
@@ -250,19 +227,52 @@ fun ParentSignInScreen(
                 tint = Color(0xFF0F766E),
                 modifier = Modifier.size(56.dp)
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = "SafeNest Parent",
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFF0F172A)
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = "Monitor screen time, block apps, track GPS safe zones, and manage your child's phone from anywhere.",
                 fontSize = 14.sp,
                 color = Color(0xFF475569)
             )
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (!isSignUp) {
+                    Button(
+                        onClick = { onClearMessages() },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Sign In") }
+                    OutlinedButton(
+                        onClick = {
+                            isSignUp = true
+                            onClearMessages()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Create Account") }
+                } else {
+                    OutlinedButton(
+                        onClick = {
+                            isSignUp = false
+                            onClearMessages()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Sign In") }
+                    Button(
+                        onClick = { onClearMessages() },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Create Account") }
+                }
+            }
+
             if (error != null) {
                 Spacer(modifier = Modifier.height(14.dp))
                 Card(
@@ -278,21 +288,96 @@ fun ParentSignInScreen(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(24.dp))
-            Button(
-                onClick = onSignInClick,
-                enabled = !signingIn,
-                modifier = Modifier.fillMaxWidth().height(48.dp)
-            ) {
-                Text(if (signingIn) "Signing in..." else "Continue with Google")
+
+            if (notice != null) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF0FDFA)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = notice,
+                        color = Color(0xFF0F766E),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (isSignUp) {
+                OutlinedTextField(
+                    value = fullName,
+                    onValueChange = { fullName = it },
+                    label = { Text("Parent Name") },
+                    singleLine = true,
+                    enabled = !signingIn,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+
+            OutlinedTextField(
+                value = email,
+                onValueChange = { email = it },
+                label = { Text("Email") },
+                singleLine = true,
+                enabled = !signingIn,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                modifier = Modifier.fillMaxWidth()
+            )
             Spacer(modifier = Modifier.height(10.dp))
-            OutlinedButton(
-                onClick = onBrowserSignInClick,
+
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = { Text("Password") },
+                singleLine = true,
+                enabled = !signingIn,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { showPassword = !showPassword }) {
+                        Icon(
+                            imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            contentDescription = if (showPassword) "Hide password" else "Show password"
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (!isSignUp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = { onResetPassword(email) },
+                        enabled = !signingIn
+                    ) {
+                        Text("Forgot password?")
+                    }
+                }
+            } else {
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+
+            Button(
+                onClick = { onSubmit(isSignUp, fullName, email, password) },
                 enabled = !signingIn,
                 modifier = Modifier.fillMaxWidth().height(48.dp)
             ) {
-                Text("Continue with Google (Browser)")
+                Text(
+                    when {
+                        signingIn && isSignUp -> "Creating account..."
+                        signingIn -> "Signing in..."
+                        isSignUp -> "Create Account"
+                        else -> "Sign In"
+                    }
+                )
             }
         }
     }

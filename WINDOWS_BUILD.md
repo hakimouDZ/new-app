@@ -1,6 +1,6 @@
 # Building SafeNest Parent for Windows (.exe) via GitHub Actions
 
-This repository includes a Windows desktop wrapper under `/windows` using Electron and `electron-builder`.
+This repository includes a Windows desktop app under `/windows` using Electron and `electron-builder`.
 
 ## Build Automatically on GitHub
 
@@ -11,8 +11,8 @@ This repository includes a Windows desktop wrapper under `/windows` using Electr
    - `SafeNest-Parent-Windows-Installer` (`SafeNest-Parent-Setup.exe`) — standard Windows installer with Start Menu and Desktop shortcuts
    - `SafeNest-Parent-Windows-Portable` (`SafeNest-Parent-Portable.exe`) — standalone portable `.exe` you can run immediately without installing
 
-## Features Included in the Windows App
+## One-Time Firebase Setup for Email & Password Login
 
-- Full SafeNest Parent Dashboard, bilingual English (LTR) & Arabic (RTL), and live Dual-Phone Emulator
-- Real-time Firebase sync with both **SafeNest Parent** and **SafeNest Kids** Android APKs
-- Serves on `http://localhost` internally so Google Sign-In works directly in the desktop window
+1. Open [Firebase Authentication Sign-in method](https://console.firebase.google.com/project/serious-tiger-9f6vf/authentication/providers).
+2. Click **Add new provider** (or **Email/Password**), turn **Enable** on, and click **Save**.
+3. Now you can create an account or sign in with your normal email and password across the Windows app, Web Console, Android Parent APK, and Android Child APK.

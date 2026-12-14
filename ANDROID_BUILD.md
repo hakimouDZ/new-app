@@ -15,15 +15,11 @@ This repository contains both the **SafeNest Web Console** and a complete multi-
    - `SafeNest-Parent-APK` (`parent-app-debug.apk`) — install on the father's Android phone
    - `SafeNest-Child-APK` (`child-app-debug.apk`) — install on the child's Android phone
 
-## One-Time Firebase Console Setup for Google Sign-In on Android (Fixes Error `10`)
+## One-Time Firebase Console Setup for Normal Email & Password Login
 
-Both APKs are now signed with a deterministic debug keystore (`android/debug.keystore`), so their SHA-1 fingerprint never changes between GitHub Actions builds.
+Both Android APKs, the Windows `.exe`, and the Web Console use standard **Email & Password** login so you do not need Google Play Services or SHA-1 configuration:
 
-If Google Sign-In shows **`10`** (`DEVELOPER_ERROR`) after choosing a Google account, register both Android apps and the fixed SHA-1 below in your Firebase project (`serious-tiger-9f6vf`):
-
-1. Open the [Firebase Console](https://console.firebase.google.com/project/serious-tiger-9f6vf/settings/general).
-2. Under **Your apps**, click **Add app -> Android** twice and register:
-   - **`com.safenest.parent`** with SHA-1: `C1:BD:BC:B0:F8:AE:23:66:43:DB:D4:47:8F:1F:B7:A6:7B:CC:B3:B9`
-   - **`com.safenest.child`** with SHA-1: `C1:BD:BC:B0:F8:AE:23:66:43:DB:D4:47:8F:1F:B7:A6:7B:CC:B3:B9`
-3. Wait ~1 minute for Google Cloud OAuth propagation, then retry **Continue with Google** (no need to re-download `google-services.json`, though you must rebuild and install the APK built with `android/debug.keystore`).
-4. Also ensure **Authentication -> Sign-in method -> Google** is enabled in Firebase Console.
+1. Open [Firebase Authentication Sign-in method](https://console.firebase.google.com/project/serious-tiger-9f6vf/authentication/providers) for project `serious-tiger-9f6vf`.
+2. Click **Email/Password** (or **Add new provider** -> **Email/Password**).
+3. Turn **Enable** on and click **Save**.
+4. Open the **SafeNest Parent** app on your phone (or the Windows app), choose **Create Account**, and sign in with the same email and password on **SafeNest Kids** when linking your child's phone.
