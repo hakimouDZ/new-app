@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, Download, KeyRound, Smartphone, X } from 'lucide-react';
+import { Check, Copy, Download, KeyRound, Laptop, Smartphone, X } from 'lucide-react';
 import type { ChildDevice, LanguageCode } from '../types';
 
 const FIXED_DEBUG_SHA1 = 'C1:BD:BC:B0:F8:AE:23:66:43:DB:D4:47:8F:1F:B7:A6:7B:CC:B3:B9';
@@ -41,7 +41,7 @@ export function AndroidApkGuideModal({
           <div className="flex items-center gap-2.5">
             <Download className="w-5 h-5 text-teal-700" />
             <h2 className="font-display text-lg font-semibold text-slate-900">
-              {isAr ? 'بناء ملفات APK عبر GitHub' : 'Build Parent & Child APKs on GitHub'}
+              {isAr ? 'بناء تطبيقات أندرويد وويندوز عبر GitHub' : 'Build Android APKs & Windows App on GitHub'}
             </h2>
           </div>
           <button
@@ -57,8 +57,8 @@ export function AndroidApkGuideModal({
         <div className="space-y-3 text-sm text-slate-600">
           <p>
             {isAr
-              ? 'يحتوي المشروع على تطبيقين منفصلين لنظام أندرويد في مجلد android/ بالإضافة إلى سير عمل GitHub Actions جاهز لبناء ملفات APK تلقائياً.'
-              : 'This repository includes two native Android Kotlin apps in android/ and a GitHub Actions workflow (.github/workflows/build-apks.yml) ready to compile both APKs.'}
+              ? 'يحتوي المشروع على تطبيقي أندرويد في android/ وتطبيق سطح مكتب لنظام Windows في windows/ مع ملفات GitHub Actions جاهزة للبناء تلقائياً.'
+              : 'This repository includes two native Android Kotlin apps in android/, a Windows desktop app in windows/, and GitHub Actions workflows ready to compile them.'}
           </p>
 
           <div className="bg-slate-50 border border-slate-200 rounded-lg divide-y divide-slate-200">
@@ -80,6 +80,15 @@ export function AndroidApkGuideModal({
               </div>
               <span className="font-mono text-xs text-slate-500">com.safenest.child</span>
             </div>
+            <div className="p-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Laptop className="w-4 h-4 text-slate-700 shrink-0" />
+                <span className="font-medium text-slate-900">
+                  {isAr ? 'تطبيق ويندوز (SafeNest Parent.exe)' : 'Windows Desktop App (Setup & Portable .exe)'}
+                </span>
+              </div>
+              <span className="font-mono text-xs text-slate-500">windows-x64</span>
+            </div>
           </div>
 
           <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg space-y-2">
@@ -87,7 +96,7 @@ export function AndroidApkGuideModal({
               <span className="text-xs font-semibold text-amber-950">
                 {isAr
                   ? 'بصمة التوقيع الثابتة (SHA-1) لإصلاح خطأ الدخول 10:'
-                  : 'Fixed Signing SHA-1 (Required for Google Sign-In / fixes Error 10):'}
+                  : 'Fixed Signing SHA-1 (Required for Android Google Sign-In / fixes Error 10):'}
               </span>
               <button
                 type="button"
@@ -106,18 +115,18 @@ export function AndroidApkGuideModal({
           <ol className="list-decimal list-inside space-y-1.5 text-xs text-slate-700 leading-relaxed">
             <li>
               {isAr
-                ? 'ارفع التحديثات إلى GitHub ثم أعد بناء وتحميل ملفي APK من تبويب Actions -> Artifacts.'
-                : 'Push updates to GitHub, then run "Build SafeNest Parent & Child APKs" and download both APKs from Artifacts.'}
+                ? 'ارفع التحديثات إلى GitHub ثم افتح تبويب Actions.'
+                : 'Push updates to GitHub and open the Actions tab.'}
             </li>
             <li>
               {isAr
-                ? 'في Firebase Console لمشروع serious-tiger-9f6vf، افتح إعدادات المشروع وأضف تطبيقي أندرويد: com.safenest.parent و com.safenest.child.'
-                : 'In Firebase Console (serious-tiger-9f6vf) -> Project Settings, add two Android apps: com.safenest.parent and com.safenest.child.'}
+                ? 'شغّل "Build SafeNest Parent & Child APKs" للأندرويد أو "Build SafeNest Windows App" لتحميل ملف Windows (.exe).'
+                : 'Run "Build SafeNest Parent & Child APKs" for Android, or "Build SafeNest Windows App" for Windows Setup & Portable .exe.'}
             </li>
             <li>
               {isAr
-                ? 'ألصق بصمة SHA-1 الثابتة أعلاه لكلا التطبيقين، ثم ثبّت ملفات APK الجديدة وجرب الدخول بحساب Google.'
-                : 'Paste the fixed SHA-1 above into both Android apps in Firebase, then install the rebuilt APKs and sign in with Google.'}
+                ? 'للدخول بحساب Google على أندرويد، تأكد من تسجيل com.safenest.parent و com.safenest.child مع بصمة SHA-1 أعلاه في Firebase.'
+                : 'For Android Google Sign-In, ensure com.safenest.parent and com.safenest.child are registered with the SHA-1 above in Firebase.'}
             </li>
           </ol>
 

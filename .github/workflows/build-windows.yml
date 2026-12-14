@@ -1,0 +1,58 @@
+name: Build SafeNest Windows App
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'src/**'
+      - 'index.html'
+      - 'package.json'
+      - 'vite.config.ts'
+      - 'firebase-applet-config.json'
+      - 'windows/**'
+      - '.github/workflows/build-windows.yml'
+  workflow_dispatch:
+
+jobs:
+  build-windows-exe:
+    name: Build Windows Installer & Portable EXE
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build SafeNest web bundle
+        shell: pwsh
+        run: |
+          npm ci
+          npm run build
+          if (Test-Path windows/dist) { Remove-Item -Recurse -Force windows/dist }
+          Copy-Item -Recurse -Force dist windows/dist
+
+      - name: Install Windows desktop builder dependencies
+        working-directory: windows
+        run: npm install --no-audit --no-fund
+
+      - name: Package Windows EXE (Installer & Portable)
+        working-directory: windows
+        run: npx electron-builder --win nsis portable --x64
+
+      - name: Upload SafeNest Windows Installer EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: SafeNest-Parent-Windows-Installer
+          path: windows/release/SafeNest-Parent-Setup.exe
+          if-no-files-found: error
+
+      - name: Upload SafeNest Windows Portable EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: SafeNest-Parent-Windows-Portable
+          path: windows/release/SafeNest-Parent-Portable.exe
+          if-no-files-found: error
