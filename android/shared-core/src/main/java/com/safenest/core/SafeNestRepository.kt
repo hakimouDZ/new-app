@@ -17,8 +17,8 @@ class SafeNestRepository(private val db: FirebaseFirestore) {
         if (!snap.exists()) {
             val payload = mapOf(
                 "uid" to uid,
-                "displayName" to displayName.take(80).ifBlank { "Parent" },
-                "email" to email.take(160).ifBlank { "parent@example.com" },
+                "displayName" to displayName.trim().take(80).ifBlank { "Parent" },
+                "email" to email.trim().take(160).ifBlank { "parent@example.com" },
                 "preferredLang" to "en",
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -279,9 +279,9 @@ class SafeNestRepository(private val db: FirebaseFirestore) {
                     "childId" to childId,
                     "type" to type,
                     "severity" to severity,
-                    "title" to title.take(100),
-                    "detail" to detail.take(300),
-                    "appName" to appName.take(50),
+                    "title" to title.trim().take(100).ifBlank { "SafeNest Alert" },
+                    "detail" to detail.trim().take(300),
+                    "appName" to appName.trim().take(50),
                     "resolved" to false,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
@@ -330,16 +330,20 @@ class SafeNestRepository(private val db: FirebaseFirestore) {
         val childRef = db.collection("parents").document(parentId)
             .collection("children").document(childId)
 
+        val safeCode = pairingCode.trim().filter(Char::isDigit).let {
+            if (it.length == 6) it else (100000..999999).random().toString()
+        }
+
         batch.set(
             childRef,
             mapOf(
                 "parentId" to parentId,
-                "name" to name.take(50).ifBlank { "Child" },
+                "name" to name.trim().take(50).ifBlank { "Child" },
                 "age" to age.coerceIn(3, 18),
-                "deviceName" to deviceName.take(60).ifBlank { "Android Phone" },
+                "deviceName" to deviceName.trim().take(60).ifBlank { "Android Phone" },
                 "platform" to "android",
                 "avatarUrl" to "",
-                "pairingCode" to pairingCode,
+                "pairingCode" to safeCode,
                 "isLocked" to false,
                 "dailyLimitMinutes" to 180,
                 "usedMinutesToday" to 0,

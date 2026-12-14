@@ -133,6 +133,42 @@ fun ParentAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
         GoogleSignIn.getClient(context, gso)
     }
 
+    fun launchBrowserSignIn() {
+        val activity = context.findActivity()
+        if (activity == null) {
+            authError = "Unable to launch browser sign-in."
+            return
+        }
+        scope.launch {
+            signingIn = true
+            authError = null
+            try {
+                val provider = OAuthProvider.newBuilder("google.com").build()
+                auth.startActivityForSignInWithProvider(activity, provider).await()
+            } catch (e: Exception) {
+                val actualSha1 = readApkSha1(context) ?: "unknown"
+                authError = "Google sign-in failed: ${e.localizedMessage ?: "Unknown error"} (pkg=${context.packageName}, sha1=$actualSha1)"
+            } finally {
+                signingIn = false
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val pending = auth.pendingAuthResult
+        if (pending != null) {
+            signingIn = true
+            try {
+                pending.await()
+                authError = null
+            } catch (e: Exception) {
+                authError = e.localizedMessage ?: "Pending Google sign-in failed."
+            } finally {
+                signingIn = false
+            }
+        }
+    }
+
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -151,13 +187,14 @@ fun ParentAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
                 }
             } catch (e: ApiException) {
                 val actualSha1 = readApkSha1(context) ?: "unknown"
+                if (e.statusCode == CommonStatusCodes.DEVELOPER_ERROR && actualSha1 == SAFENEST_DEBUG_SHA1) {
+                    signingIn = false
+                    launchBrowserSignIn()
+                    return@launch
+                }
                 authError = when (e.statusCode) {
                     CommonStatusCodes.DEVELOPER_ERROR ->
-                        if (actualSha1 != SAFENEST_DEBUG_SHA1) {
-                            "Error 10: This APK was signed with an old key ($actualSha1). Push the latest code to GitHub, rebuild the APK, install it, or register this SHA-1 in Firebase (${FirebaseConfigProvider.projectId()})."
-                        } else {
-                            "Error 10 (Developer Error): Add Android app '${context.packageName}' with SHA-1 '$actualSha1' in Firebase Console (${FirebaseConfigProvider.projectId()}) and Google Cloud Credentials, or use 'Continue with Google (Browser)' below."
-                        }
+                        "Error 10: This APK was signed with an old key ($actualSha1). Push the latest code to GitHub, rebuild the APK, and install the new build — or tap 'Continue with Google (Browser)' below."
                     12501 -> "Sign-in was canceled."
                     else -> "Google Sign-In failed (code ${e.statusCode}): ${e.localizedMessage ?: "Unknown error"}"
                 }
@@ -178,25 +215,7 @@ fun ParentAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
                 authError = null
                 launcher.launch(googleSignInClient.signInIntent)
             },
-            onBrowserSignInClick = {
-                val activity = context.findActivity()
-                if (activity == null) {
-                    authError = "Unable to launch browser sign-in."
-                } else {
-                    scope.launch {
-                        signingIn = true
-                        authError = null
-                        try {
-                            val provider = OAuthProvider.newBuilder("google.com").build()
-                            auth.startActivityForSignInWithProvider(activity, provider).await()
-                        } catch (e: Exception) {
-                            authError = e.localizedMessage ?: "Browser sign-in failed."
-                        } finally {
-                            signingIn = false
-                        }
-                    }
-                }
-            }
+            onBrowserSignInClick = { launchBrowserSignIn() }
         )
     } else {
         ParentConsoleScreen(
@@ -423,13 +442,11 @@ fun ParentConsoleScreen(
     if (showPairDialog) {
         PairChildDialog(
             parentId = parentId,
+            repo = repo,
             onDismiss = { showPairDialog = false },
-            onCreate = { name, age, deviceName, code ->
-                scope.launch {
-                    val id = repo.createChildDevice(parentId, name, age, deviceName, code)
-                    selectedChildId = id
-                    showPairDialog = false
-                }
+            onPaired = { newChildId ->
+                selectedChildId = newChildId
+                showPairDialog = false
             }
         )
     }
@@ -477,7 +494,9 @@ fun ParentOverviewTab(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(
                             onClick = {
-                                scope.launch { repo.toggleLock(parentId, child.id, !child.isLocked) }
+                                scope.launch {
+                                    runCatching { repo.toggleLock(parentId, child.id, !child.isLocked) }
+                                }
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (child.isLocked) Color(0xFF15803D) else Color(0xFFB91C1C)
@@ -495,7 +514,9 @@ fun ParentOverviewTab(
                         OutlinedButton(
                             onClick = {
                                 scope.launch {
-                                    repo.updateDailyLimit(parentId, child.id, child.dailyLimitMinutes + 30)
+                                    runCatching {
+                                        repo.updateDailyLimit(parentId, child.id, child.dailyLimitMinutes + 30)
+                                    }
                                 }
                             },
                             modifier = Modifier.weight(1f)
@@ -570,7 +591,7 @@ fun ParentLiveTab(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = { scope.launch { repo.sendCommand(parentId, child.id, "capture_screen") } },
+                            onClick = { scope.launch { runCatching { repo.sendCommand(parentId, child.id, "capture_screen") } } },
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Filled.PhoneAndroid, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -578,7 +599,7 @@ fun ParentLiveTab(
                             Text("Screen", fontSize = 12.sp)
                         }
                         Button(
-                            onClick = { scope.launch { repo.sendCommand(parentId, child.id, "capture_rear_camera") } },
+                            onClick = { scope.launch { runCatching { repo.sendCommand(parentId, child.id, "capture_rear_camera") } } },
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Filled.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -586,7 +607,7 @@ fun ParentLiveTab(
                             Text("Camera", fontSize = 12.sp)
                         }
                         Button(
-                            onClick = { scope.launch { repo.sendCommand(parentId, child.id, "start_audio") } },
+                            onClick = { scope.launch { runCatching { repo.sendCommand(parentId, child.id, "start_audio") } } },
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Filled.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -656,14 +677,14 @@ fun ParentLocationTab(
                         Button(
                             onClick = {
                                 val uri = Uri.parse("geo:${child.locationLat},${child.locationLng}?q=${child.locationLat},${child.locationLng}(${Uri.encode(child.name)})")
-                                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                             },
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Open in Maps")
                         }
                         OutlinedButton(
-                            onClick = { scope.launch { repo.sendCommand(parentId, child.id, "sync_location") } },
+                            onClick = { scope.launch { runCatching { repo.sendCommand(parentId, child.id, "sync_location") } } },
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Refresh GPS")
@@ -690,15 +711,17 @@ fun ParentLocationTab(
                                 val name = newZoneName.trim()
                                 newZoneName = ""
                                 scope.launch {
-                                    repo.createGeofence(
-                                        parentId,
-                                        child.id,
-                                        name,
-                                        child.locationLat,
-                                        child.locationLng,
-                                        250.0,
-                                        "custom"
-                                    )
+                                    runCatching {
+                                        repo.createGeofence(
+                                            parentId,
+                                            child.id,
+                                            name,
+                                            child.locationLat,
+                                            child.locationLng,
+                                            250.0,
+                                            "custom"
+                                        )
+                                    }
                                 }
                             }
                         },
@@ -750,7 +773,7 @@ fun ParentAppsTimeTab(
                         value = sliderVal,
                         onValueChange = { sliderVal = it },
                         onValueChangeFinished = {
-                            scope.launch { repo.updateDailyLimit(parentId, child.id, sliderVal.toInt()) }
+                            scope.launch { runCatching { repo.updateDailyLimit(parentId, child.id, sliderVal.toInt()) } }
                         },
                         valueRange = 30f..480f,
                         steps = 29
@@ -777,7 +800,7 @@ fun ParentAppsTimeTab(
                     Switch(
                         checked = sched.enabled,
                         onCheckedChange = { enabled ->
-                            scope.launch { repo.toggleSchedule(parentId, child.id, sched.id, enabled) }
+                            scope.launch { runCatching { repo.toggleSchedule(parentId, child.id, sched.id, enabled) } }
                         }
                     )
                 }
@@ -802,13 +825,15 @@ fun ParentAppsTimeTab(
                                 selected = selected,
                                 onClick = {
                                     scope.launch {
-                                        repo.updateAppRule(
-                                            parentId,
-                                            child.id,
-                                            rule.id,
-                                            status,
-                                            if (status == "blocked") 0 else rule.dailyLimitMinutes.coerceAtLeast(30)
-                                        )
+                                        runCatching {
+                                            repo.updateAppRule(
+                                                parentId,
+                                                child.id,
+                                                rule.id,
+                                                status,
+                                                if (status == "blocked") 0 else rule.dailyLimitMinutes.coerceAtLeast(30)
+                                            )
+                                        }
                                     }
                                 },
                                 label = { Text(status) }
@@ -851,7 +876,7 @@ fun ParentAlertsTab(
                                 Text("Resolved", fontSize = 12.sp, color = Color(0xFF15803D))
                             }
                         } else {
-                            TextButton(onClick = { scope.launch { repo.resolveAlert(parentId, childId, alert.id) } }) {
+                            TextButton(onClick = { scope.launch { runCatching { repo.resolveAlert(parentId, childId, alert.id) } } }) {
                                 Text("Mark Resolved")
                             }
                         }
@@ -865,16 +890,20 @@ fun ParentAlertsTab(
 @Composable
 fun PairChildDialog(
     parentId: String,
+    repo: SafeNestRepository,
     onDismiss: () -> Unit,
-    onCreate: (name: String, age: Int, deviceName: String, code: String) -> Unit
+    onPaired: (String) -> Unit
 ) {
+    val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var ageText by remember { mutableStateOf("10") }
     var deviceName by remember { mutableStateOf("Android Phone") }
+    var busy by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
     val code = remember { Random.nextInt(100000, 999999).toString() }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         title = { Text("Pair New Child Device") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -883,19 +912,38 @@ fun PairChildDialog(
                 OutlinedTextField(value = deviceName, onValueChange = { deviceName = it }, label = { Text("Device Name") }, singleLine = true)
                 Text("Pairing Code: $code", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                 Text("Parent ID: $parentId", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                if (errorMsg != null) {
+                    Text(errorMsg!!, color = Color(0xFFDC2626), fontSize = 12.sp)
+                }
             }
         },
         confirmButton = {
             Button(
+                enabled = !busy && name.isNotBlank(),
                 onClick = {
-                    if (name.isNotBlank()) {
-                        onCreate(name.trim(), ageText.toIntOrNull() ?: 10, deviceName.trim(), code)
+                    scope.launch {
+                        busy = true
+                        errorMsg = null
+                        try {
+                            val id = repo.createChildDevice(
+                                parentId = parentId,
+                                name = name.trim(),
+                                age = ageText.toIntOrNull() ?: 10,
+                                deviceName = deviceName.trim().ifBlank { "Android Phone" },
+                                pairingCode = code
+                            )
+                            onPaired(id)
+                        } catch (e: Exception) {
+                            errorMsg = e.localizedMessage ?: "Failed to pair device."
+                        } finally {
+                            busy = false
+                        }
                     }
                 }
-            ) { Text("Create & Pair") }
+            ) { Text(if (busy) "Pairing..." else "Create & Pair") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") }
         }
     )
 }

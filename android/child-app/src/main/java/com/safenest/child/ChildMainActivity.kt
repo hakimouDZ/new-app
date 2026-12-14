@@ -126,6 +126,42 @@ fun ChildAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
         GoogleSignIn.getClient(context, gso)
     }
 
+    fun launchBrowserSignIn() {
+        val activity = context.findActivity()
+        if (activity == null) {
+            authError = "Unable to launch browser sign-in."
+            return
+        }
+        scope.launch {
+            signingIn = true
+            authError = null
+            try {
+                val provider = OAuthProvider.newBuilder("google.com").build()
+                auth.startActivityForSignInWithProvider(activity, provider).await()
+            } catch (e: Exception) {
+                val actualSha1 = readApkSha1(context) ?: "unknown"
+                authError = "Google sign-in failed: ${e.localizedMessage ?: "Unknown error"} (pkg=${context.packageName}, sha1=$actualSha1)"
+            } finally {
+                signingIn = false
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val pending = auth.pendingAuthResult
+        if (pending != null) {
+            signingIn = true
+            try {
+                pending.await()
+                authError = null
+            } catch (e: Exception) {
+                authError = e.localizedMessage ?: "Pending Google sign-in failed."
+            } finally {
+                signingIn = false
+            }
+        }
+    }
+
     val signInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -139,13 +175,14 @@ fun ChildAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
                 authError = null
             } catch (e: ApiException) {
                 val actualSha1 = readApkSha1(context) ?: "unknown"
+                if (e.statusCode == CommonStatusCodes.DEVELOPER_ERROR && actualSha1 == SAFENEST_DEBUG_SHA1) {
+                    signingIn = false
+                    launchBrowserSignIn()
+                    return@launch
+                }
                 authError = when (e.statusCode) {
                     CommonStatusCodes.DEVELOPER_ERROR ->
-                        if (actualSha1 != SAFENEST_DEBUG_SHA1) {
-                            "Error 10: This APK was signed with an old key ($actualSha1). Push the latest code to GitHub, rebuild the APK, install it, or register this SHA-1 in Firebase (${FirebaseConfigProvider.projectId()})."
-                        } else {
-                            "Error 10 (Developer Error): Add Android app '${context.packageName}' with SHA-1 '$actualSha1' in Firebase Console (${FirebaseConfigProvider.projectId()}) and Google Cloud Credentials, or use 'Sign In via Browser' below."
-                        }
+                        "Error 10: This APK was signed with an old key ($actualSha1). Push the latest code to GitHub, rebuild the APK, and install the new build — or tap 'Sign In via Browser (Google)' below."
                     12501 -> "Sign-in was canceled."
                     else -> "Google Sign-In failed (code ${e.statusCode}): ${e.localizedMessage ?: "Unknown error"}"
                 }
@@ -203,25 +240,7 @@ fun ChildAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     OutlinedButton(
-                        onClick = {
-                            val activity = context.findActivity()
-                            if (activity == null) {
-                                authError = "Unable to launch browser sign-in."
-                            } else {
-                                scope.launch {
-                                    signingIn = true
-                                    authError = null
-                                    try {
-                                        val provider = OAuthProvider.newBuilder("google.com").build()
-                                        auth.startActivityForSignInWithProvider(activity, provider).await()
-                                    } catch (e: Exception) {
-                                        authError = e.localizedMessage ?: "Browser sign-in failed."
-                                    } finally {
-                                        signingIn = false
-                                    }
-                                }
-                            }
-                        },
+                        onClick = { launchBrowserSignIn() },
                         enabled = !signingIn,
                         modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
@@ -296,6 +315,7 @@ fun PairByCodeScreen(
                 onClick = {
                     scope.launch {
                         busy = true
+                        statusMsg = null
                         try {
                             val match = repo.findChildByPairingCode(parentId, pairingCode)
                             if (match != null) {
@@ -303,6 +323,8 @@ fun PairByCodeScreen(
                             } else {
                                 statusMsg = "No child profile matched code $pairingCode."
                             }
+                        } catch (e: Exception) {
+                            statusMsg = e.localizedMessage ?: "Failed to check pairing code."
                         } finally {
                             busy = false
                         }
@@ -386,15 +408,20 @@ fun ChildCompanionDashboard(
                 Button(
                     onClick = {
                         scope.launch {
-                            repo.createAlert(
-                                parentId = parentId,
-                                childId = childId,
-                                type = "sos",
-                                severity = "critical",
-                                title = "SOS Emergency Alert from ${child?.name ?: "Child"}",
-                                detail = "Child pressed SOS button on ${child?.deviceName ?: "Android phone"}."
-                            )
-                            sosFeedback = "SOS sent to your parent!"
+                            runCatching {
+                                repo.createAlert(
+                                    parentId = parentId,
+                                    childId = childId,
+                                    type = "sos",
+                                    severity = "critical",
+                                    title = "SOS Emergency Alert from ${child?.name ?: "Child"}",
+                                    detail = "Child pressed SOS button on ${child?.deviceName ?: "Android phone"}."
+                                )
+                            }.onSuccess {
+                                sosFeedback = "SOS sent to your parent!"
+                            }.onFailure { err ->
+                                sosFeedback = err.localizedMessage ?: "Failed to send SOS."
+                            }
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),

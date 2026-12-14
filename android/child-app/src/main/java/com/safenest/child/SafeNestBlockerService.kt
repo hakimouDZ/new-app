@@ -22,12 +22,21 @@ class SafeNestBlockerService : AccessibilityService() {
 
     private var lastAlertPackage: String = ""
     private var lastAlertTimeMs: Long = 0L
+    private var lastActiveApp: String = ""
+    private var lastActiveSyncMs: Long = 0L
+    private var observersStarted: Boolean = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         repo = SafeNestRepository(FirebaseConfigProvider.firestore(this))
+        ensureObserversStarted()
+    }
+
+    private fun ensureObserversStarted() {
+        if (observersStarted) return
         val parentId = ChildPrefs.getParentId(this) ?: return
         val childId = ChildPrefs.getChildId(this) ?: return
+        observersStarted = true
 
         scope.launch {
             repo.observeChild(parentId, childId).collect { child ->
@@ -48,6 +57,7 @@ class SafeNestBlockerService : AccessibilityService() {
 
         val parentId = ChildPrefs.getParentId(this) ?: return
         val childId = ChildPrefs.getChildId(this) ?: return
+        ensureObserversStarted()
         val child = latestChild
 
         val matchingRule = latestRules.firstOrNull { it.packageId == pkg }
@@ -93,14 +103,19 @@ class SafeNestBlockerService : AccessibilityService() {
             }
         } else {
             val appLabel = matchingRule?.appName ?: pkg.substringAfterLast('.')
-            scope.launch {
-                runCatching {
-                    repo.updateChildTelemetry(
-                        parentId = parentId,
-                        childId = childId,
-                        activeApp = appLabel,
-                        activeScreenTitle = "$appLabel · Active on device"
-                    )
+            val now = System.currentTimeMillis()
+            if (appLabel != lastActiveApp || now - lastActiveSyncMs > 30_000L) {
+                lastActiveApp = appLabel
+                lastActiveSyncMs = now
+                scope.launch {
+                    runCatching {
+                        repo.updateChildTelemetry(
+                            parentId = parentId,
+                            childId = childId,
+                            activeApp = appLabel,
+                            activeScreenTitle = "$appLabel · Active on device"
+                        )
+                    }
                 }
             }
         }

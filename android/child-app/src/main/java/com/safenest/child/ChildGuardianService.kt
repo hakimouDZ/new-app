@@ -39,6 +39,10 @@ class ChildGuardianService : Service() {
         startSyncLoops()
     }
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        return START_STICKY
+    }
+
     private fun startForegroundNotification() {
         val channelId = "safenest_guardian_channel"
         val manager = getSystemService(NotificationManager::class.java)
@@ -98,9 +102,9 @@ class ChildGuardianService : Service() {
             }
         }
 
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
-            == PackageManager.PERMISSION_GRANTED
-        ) {
+        val hasFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (hasFine || hasCoarse) {
             val request = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, 60_000L)
                 .setMinUpdateIntervalMillis(30_000L)
                 .build()
@@ -112,7 +116,10 @@ class ChildGuardianService : Service() {
                 }
             }
             locationCallback = callback
-            fusedLocationClient.requestLocationUpdates(request, callback, Looper.getMainLooper())
+            try {
+                fusedLocationClient.requestLocationUpdates(request, callback, Looper.getMainLooper())
+            } catch (_: SecurityException) {
+            }
         }
     }
 
