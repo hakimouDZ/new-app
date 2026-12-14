@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">SafeNest Kids</string>
+    <string name="accessibility_service_label">SafeNest App Blocker</string>
+    <string name="accessibility_service_description">Enforces parent-configured app blocks, screen time limits, and bedtime locks.</string>
+    <string name="notification_listener_label">SafeNest Notification Sync</string>
+</resources>

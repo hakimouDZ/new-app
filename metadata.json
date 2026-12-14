@@ -1,0 +1,6 @@
+{
+  "name": "SafeNest",
+  "description": "Family safety and parental control hub with screen time limits, app blocking, geofencing, live monitoring, and bilingual English/Arabic support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

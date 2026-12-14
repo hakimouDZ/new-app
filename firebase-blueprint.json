@@ -1,0 +1,183 @@
+{
+  "entities": {
+    "ParentProfile": {
+      "title": "ParentProfile",
+      "description": "Authenticated parent account profile and localization preference.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "preferredLang": { "type": "string", "enum": ["en", "ar"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "preferredLang", "createdAt", "updatedAt"]
+    },
+    "ChildDevice": {
+      "title": "ChildDevice",
+      "description": "Protected child profile, paired device telemetry, screen limits, and web filter configuration.",
+      "type": "object",
+      "properties": {
+        "parentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "age": { "type": "number" },
+        "deviceName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "platform": { "type": "string", "enum": ["android", "ios", "ipados"] },
+        "avatarUrl": { "type": "string", "maxLength": 300 },
+        "pairingCode": { "type": "string", "minLength": 6, "maxLength": 6, "pattern": "^[0-9]{6}$" },
+        "isLocked": { "type": "boolean" },
+        "dailyLimitMinutes": { "type": "number" },
+        "usedMinutesToday": { "type": "number" },
+        "batteryPercent": { "type": "number" },
+        "activeApp": { "type": "string", "maxLength": 60 },
+        "activeScreenTitle": { "type": "string", "maxLength": 80 },
+        "locationLat": { "type": "number" },
+        "locationLng": { "type": "number" },
+        "locationLabel": { "type": "string", "maxLength": 80 },
+        "currentZone": { "type": "string", "maxLength": 60 },
+        "webFilterCategories": { "type": "array" },
+        "blockedDomains": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "parentId",
+        "name",
+        "age",
+        "deviceName",
+        "platform",
+        "avatarUrl",
+        "pairingCode",
+        "isLocked",
+        "dailyLimitMinutes",
+        "usedMinutesToday",
+        "batteryPercent",
+        "activeApp",
+        "activeScreenTitle",
+        "locationLat",
+        "locationLng",
+        "locationLabel",
+        "currentZone",
+        "webFilterCategories",
+        "blockedDomains",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppRule": {
+      "title": "AppRule",
+      "description": "Per-application allow/limit/block rule and daily usage counter for a child device.",
+      "type": "object",
+      "properties": {
+        "parentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "childId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "appName": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "packageId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "category": { "type": "string", "enum": ["social", "video", "games", "education", "browser", "messaging"] },
+        "status": { "type": "string", "enum": ["allowed", "limited", "blocked"] },
+        "dailyLimitMinutes": { "type": "number" },
+        "usedMinutesToday": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["parentId", "childId", "appName", "packageId", "category", "status", "dailyLimitMinutes", "usedMinutesToday", "updatedAt"]
+    },
+    "DowntimeSchedule": {
+      "title": "DowntimeSchedule",
+      "description": "Recurring time-window lock schedule such as bedtime or school hours.",
+      "type": "object",
+      "properties": {
+        "parentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "childId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "startTime": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+        "endTime": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+        "days": { "type": "array" },
+        "enabled": { "type": "boolean" },
+        "mode": { "type": "string", "enum": ["bedtime", "school", "homework", "custom"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["parentId", "childId", "title", "startTime", "endTime", "days", "enabled", "mode", "updatedAt"]
+    },
+    "GeofenceZone": {
+      "title": "GeofenceZone",
+      "description": "Circular GPS safe zone triggering entry and exit notifications.",
+      "type": "object",
+      "properties": {
+        "parentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "childId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "radiusMeters": { "type": "number" },
+        "notifyEnter": { "type": "boolean" },
+        "notifyExit": { "type": "boolean" },
+        "zoneType": { "type": "string", "enum": ["home", "school", "park", "custom"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["parentId", "childId", "name", "lat", "lng", "radiusMeters", "notifyEnter", "notifyExit", "zoneType", "updatedAt"]
+    },
+    "SafetyAlert": {
+      "title": "SafetyAlert",
+      "description": "Real-time safety alerts, synced social notifications, geofence transitions, and snapshot captures.",
+      "type": "object",
+      "properties": {
+        "parentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "childId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["app_blocked", "geofence_exit", "geofence_enter", "social_flag", "sos", "snapshot", "audio_monitor"] },
+        "severity": { "type": "string", "enum": ["critical", "warning", "info"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "detail": { "type": "string", "maxLength": 300 },
+        "appName": { "type": "string", "maxLength": 50 },
+        "resolved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["parentId", "childId", "type", "severity", "title", "detail", "appName", "resolved", "createdAt"]
+    },
+    "RemoteCommand": {
+      "title": "RemoteCommand",
+      "description": "Remote monitoring command sent from the Parent APK to the Child APK.",
+      "type": "object",
+      "properties": {
+        "parentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "childId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "command": { "type": "string", "enum": ["capture_screen", "capture_front_camera", "capture_rear_camera", "start_audio", "stop_audio", "sync_location"] },
+        "status": { "type": "string", "enum": ["pending", "completed", "failed"] },
+        "resultSummary": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["parentId", "childId", "command", "status", "resultSummary", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/parents/{parentId}": {
+      "schema": { "$ref": "#/entities/ParentProfile" },
+      "description": "Authenticated parent profile document containing private email and localization preference."
+    },
+    "/parents/{parentId}/children/{childId}": {
+      "schema": { "$ref": "#/entities/ChildDevice" },
+      "description": "Child profiles and live device status owned by the parent."
+    },
+    "/parents/{parentId}/children/{childId}/appRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/AppRule" },
+      "description": "Per-app block and daily limit rules for a specific child device."
+    },
+    "/parents/{parentId}/children/{childId}/schedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/DowntimeSchedule" },
+      "description": "Scheduled screen downtime windows for a specific child device."
+    },
+    "/parents/{parentId}/children/{childId}/geofences/{zoneId}": {
+      "schema": { "$ref": "#/entities/GeofenceZone" },
+      "description": "Safe zone geofence circles for location alerts."
+    },
+    "/parents/{parentId}/children/{childId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/SafetyAlert" },
+      "description": "Safety events, synced social notifications, and remote monitoring logs."
+    },
+    "/parents/{parentId}/children/{childId}/commands/{commandId}": {
+      "schema": { "$ref": "#/entities/RemoteCommand" },
+      "description": "Remote monitoring commands issued by Parent APK and fulfilled by Child APK."
+    }
+  }
+}
