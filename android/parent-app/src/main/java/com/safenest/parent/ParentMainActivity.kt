@@ -1,7 +1,12 @@
 package com.safenest.parent
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -31,12 +36,44 @@ import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.OAuthProvider
 import com.safenest.core.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import java.security.MessageDigest
 import kotlin.random.Random
 
 private const val SAFENEST_DEBUG_SHA1 = "C1:BD:BC:B0:F8:AE:23:66:43:DB:D4:47:8F:1F:B7:A6:7B:CC:B3:B9"
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+@Suppress("DEPRECATION")
+private fun readApkSha1(context: Context): String? {
+    return try {
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.GET_SIGNING_CERTIFICATES
+            )
+            info.signingInfo?.apkContentsSigners
+        } else {
+            val info = context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.GET_SIGNATURES
+            )
+            info.signatures
+        }
+        val certBytes = signatures?.firstOrNull()?.toByteArray() ?: return null
+        val digest = MessageDigest.getInstance("SHA-1").digest(certBytes)
+        digest.joinToString(":") { "%02X".format(it) }
+    } catch (_: Exception) {
+        null
+    }
+}
 
 class ParentMainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -113,9 +150,14 @@ fun ParentAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
                     authError = "Missing Google ID token."
                 }
             } catch (e: ApiException) {
+                val actualSha1 = readApkSha1(context) ?: "unknown"
                 authError = when (e.statusCode) {
                     CommonStatusCodes.DEVELOPER_ERROR ->
-                        "Google Sign-In Error 10 (Developer Error): Register Android app '${context.packageName}' with SHA-1 '$SAFENEST_DEBUG_SHA1' in Firebase Console -> Project Settings (${FirebaseConfigProvider.projectId()})."
+                        if (actualSha1 != SAFENEST_DEBUG_SHA1) {
+                            "Error 10: This APK was signed with an old key ($actualSha1). Push the latest code to GitHub, rebuild the APK, install it, or register this SHA-1 in Firebase (${FirebaseConfigProvider.projectId()})."
+                        } else {
+                            "Error 10 (Developer Error): Add Android app '${context.packageName}' with SHA-1 '$actualSha1' in Firebase Console (${FirebaseConfigProvider.projectId()}) and Google Cloud Credentials, or use 'Continue with Google (Browser)' below."
+                        }
                     12501 -> "Sign-in was canceled."
                     else -> "Google Sign-In failed (code ${e.statusCode}): ${e.localizedMessage ?: "Unknown error"}"
                 }
@@ -135,6 +177,25 @@ fun ParentAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
             onSignInClick = {
                 authError = null
                 launcher.launch(googleSignInClient.signInIntent)
+            },
+            onBrowserSignInClick = {
+                val activity = context.findActivity()
+                if (activity == null) {
+                    authError = "Unable to launch browser sign-in."
+                } else {
+                    scope.launch {
+                        signingIn = true
+                        authError = null
+                        try {
+                            val provider = OAuthProvider.newBuilder("google.com").build()
+                            auth.startActivityForSignInWithProvider(activity, provider).await()
+                        } catch (e: Exception) {
+                            authError = e.localizedMessage ?: "Browser sign-in failed."
+                        } finally {
+                            signingIn = false
+                        }
+                    }
+                }
             }
         )
     } else {
@@ -153,7 +214,8 @@ fun ParentAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
 fun ParentSignInScreen(
     signingIn: Boolean,
     error: String?,
-    onSignInClick: () -> Unit
+    onSignInClick: () -> Unit,
+    onBrowserSignInClick: () -> Unit
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFFF8FAFC)) {
         Column(
@@ -204,6 +266,14 @@ fun ParentSignInScreen(
                 modifier = Modifier.fillMaxWidth().height(48.dp)
             ) {
                 Text(if (signingIn) "Signing in..." else "Continue with Google")
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = onBrowserSignInClick,
+                enabled = !signingIn,
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Text("Continue with Google (Browser)")
             }
         }
     }
