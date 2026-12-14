@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -142,7 +143,9 @@ fun ChildAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
                     ChildPrefs.saveBinding(context, user.uid, child.id, child.name, child.pairingCode)
                     boundParentId = user.uid
                     boundChildId = child.id
-                    ContextCompat.startForegroundService(context, Intent(context, ChildGuardianService::class.java))
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                        ContextCompat.startForegroundService(context, Intent(context, ChildGuardianService::class.java))
+                    }
                 }
             )
         }
@@ -232,12 +235,18 @@ fun ChildCompanionDashboard(
 
     val permLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        ContextCompat.startForegroundService(context, Intent(context, ChildGuardianService::class.java))
+    ) { grants ->
+        val hasLoc = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (hasLoc) {
+            ContextCompat.startForegroundService(context, Intent(context, ChildGuardianService::class.java))
+        }
     }
 
     LaunchedEffect(Unit) {
-        ContextCompat.startForegroundService(context, Intent(context, ChildGuardianService::class.java))
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            ContextCompat.startForegroundService(context, Intent(context, ChildGuardianService::class.java))
+        }
     }
 
     Scaffold(
