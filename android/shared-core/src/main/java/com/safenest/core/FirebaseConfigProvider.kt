@@ -44,4 +44,6 @@ object FirebaseConfigProvider {
     }
 
     fun webClientId(): String = BuildConfig.OAUTH_CLIENT_ID
+
+    fun projectId(): String = BuildConfig.FIREBASE_PROJECT_ID
 }

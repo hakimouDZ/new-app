@@ -15,12 +15,15 @@ This repository contains both the **SafeNest Web Console** and a complete multi-
    - `SafeNest-Parent-APK` (`parent-app-debug.apk`) — install on the father's Android phone
    - `SafeNest-Child-APK` (`child-app-debug.apk`) — install on the child's Android phone
 
-## One-Time Firebase Console Setup for Google Sign-In on Android
+## One-Time Firebase Console Setup for Google Sign-In on Android (Fixes Error `10`)
 
-Your Firebase project (`firebase-applet-config.json`) is pre-configured for Firestore. To allow Google Sign-In on physical Android phones:
+Both APKs are now signed with a deterministic debug keystore (`android/debug.keystore`), so their SHA-1 fingerprint never changes between GitHub Actions builds.
 
-1. Open the [Firebase Console](https://console.firebase.google.com/) for your project.
-2. Add two Android apps in **Project Settings**:
-   - `com.safenest.parent`
-   - `com.safenest.child`
-3. Add your debug/release signing certificate **SHA-1** fingerprint to both Android apps (for debug builds, you can check the SHA-1 from Android Studio or `keytool -list -v -keystore ~/.android/debug.keystore`).
+If Google Sign-In shows **`10`** (`DEVELOPER_ERROR`) after choosing a Google account, register both Android apps and the fixed SHA-1 below in your Firebase project (`serious-tiger-9f6vf`):
+
+1. Open the [Firebase Console](https://console.firebase.google.com/project/serious-tiger-9f6vf/settings/general).
+2. Under **Your apps**, click **Add app -> Android** twice and register:
+   - **`com.safenest.parent`** with SHA-1: `C1:BD:BC:B0:F8:AE:23:66:43:DB:D4:47:8F:1F:B7:A6:7B:CC:B3:B9`
+   - **`com.safenest.child`** with SHA-1: `C1:BD:BC:B0:F8:AE:23:66:43:DB:D4:47:8F:1F:B7:A6:7B:CC:B3:B9`
+3. Wait ~1 minute for Google Cloud OAuth propagation, then retry **Continue with Google** (no need to re-download `google-services.json`, though you must rebuild and install the APK built with `android/debug.keystore`).
+4. Also ensure **Authentication -> Sign-in method -> Google** is enabled in Firebase Console.

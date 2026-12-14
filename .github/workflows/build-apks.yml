@@ -47,6 +47,21 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Verify Debug Keystore & Print SHA-1
+        shell: bash
+        run: |
+          CERT_INFO=$(keytool -list -v -keystore android/debug.keystore -alias androiddebugkey -storepass android)
+          echo "$CERT_INFO"
+          SHA1=$(echo "$CERT_INFO" | awk -F'SHA1: ' '/SHA1:/{print $2; exit}')
+          SHA256=$(echo "$CERT_INFO" | awk -F'SHA256: ' '/SHA256:/{print $2; exit}')
+          {
+            echo "### SafeNest Android Signing Fingerprint"
+            echo "- **Parent Package:** \`com.safenest.parent\`"
+            echo "- **Child Package:** \`com.safenest.child\`"
+            echo "- **Fixed Debug SHA-1:** \`$SHA1\`"
+            echo "- **Fixed Debug SHA-256:** \`$SHA256\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build Parent & Child Debug APKs
         working-directory: android
         run: gradle :parent-app:assembleDebug :child-app:assembleDebug --no-daemon --stacktrace

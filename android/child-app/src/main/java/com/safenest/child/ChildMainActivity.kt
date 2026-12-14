@@ -15,6 +15,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -31,6 +32,7 @@ import androidx.core.content.ContextCompat
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.safenest.core.ChildDevice
@@ -38,6 +40,8 @@ import com.safenest.core.FirebaseConfigProvider
 import com.safenest.core.SafeNestRepository
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+
+private const val SAFENEST_DEBUG_SHA1 = "C1:BD:BC:B0:F8:AE:23:66:43:DB:D4:47:8F:1F:B7:A6:7B:CC:B3:B9"
 
 class ChildMainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -69,6 +73,7 @@ fun ChildAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
     var boundChildId by remember { mutableStateOf(ChildPrefs.getChildId(context)) }
     var boundParentId by remember { mutableStateOf(ChildPrefs.getParentId(context)) }
     var authError by remember { mutableStateOf<String?>(null) }
+    var signingIn by remember { mutableStateOf(false) }
 
     DisposableEffect(auth) {
         val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
@@ -90,14 +95,24 @@ fun ChildAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
         scope.launch {
+            signingIn = true
             try {
                 val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
                 val account = task.getResult(ApiException::class.java)
                 val idToken = account.idToken ?: error("Missing ID token")
                 auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
                 authError = null
+            } catch (e: ApiException) {
+                authError = when (e.statusCode) {
+                    CommonStatusCodes.DEVELOPER_ERROR ->
+                        "Google Sign-In Error 10 (Developer Error): Register Android app '${context.packageName}' with SHA-1 '$SAFENEST_DEBUG_SHA1' in Firebase Console -> Project Settings (${FirebaseConfigProvider.projectId()})."
+                    12501 -> "Sign-in was canceled."
+                    else -> "Google Sign-In failed (code ${e.statusCode}): ${e.localizedMessage ?: "Unknown error"}"
+                }
             } catch (e: Exception) {
                 authError = e.localizedMessage ?: "Sign-in failed"
+            } finally {
+                signingIn = false
             }
         }
     }
@@ -121,15 +136,30 @@ fun ChildAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
                         color = Color(0xFF475569)
                     )
                     if (authError != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(authError!!, color = Color(0xFFDC2626), fontSize = 12.sp)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF2F2)),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = authError!!,
+                                color = Color(0xFFB91C1C),
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(20.dp))
                     Button(
-                        onClick = { signInLauncher.launch(googleSignInClient.signInIntent) },
+                        onClick = {
+                            authError = null
+                            signInLauncher.launch(googleSignInClient.signInIntent)
+                        },
+                        enabled = !signingIn,
                         modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
-                        Text("Sign In as Parent to Link")
+                        Text(if (signingIn) "Signing in..." else "Sign In as Parent to Link")
                     }
                 }
             }

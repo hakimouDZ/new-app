@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
@@ -34,6 +35,8 @@ import com.safenest.core.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlin.random.Random
+
+private const val SAFENEST_DEBUG_SHA1 = "C1:BD:BC:B0:F8:AE:23:66:43:DB:D4:47:8F:1F:B7:A6:7B:CC:B3:B9"
 
 class ParentMainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -109,6 +112,13 @@ fun ParentAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
                 } else {
                     authError = "Missing Google ID token."
                 }
+            } catch (e: ApiException) {
+                authError = when (e.statusCode) {
+                    CommonStatusCodes.DEVELOPER_ERROR ->
+                        "Google Sign-In Error 10 (Developer Error): Register Android app '${context.packageName}' with SHA-1 '$SAFENEST_DEBUG_SHA1' in Firebase Console -> Project Settings (${FirebaseConfigProvider.projectId()})."
+                    12501 -> "Sign-in was canceled."
+                    else -> "Google Sign-In failed (code ${e.statusCode}): ${e.localizedMessage ?: "Unknown error"}"
+                }
             } catch (e: Exception) {
                 authError = e.localizedMessage ?: "Sign-in failed."
             } finally {
@@ -122,7 +132,10 @@ fun ParentAppRoot(auth: FirebaseAuth, repo: SafeNestRepository) {
         ParentSignInScreen(
             signingIn = signingIn,
             error = authError,
-            onSignInClick = { launcher.launch(googleSignInClient.signInIntent) }
+            onSignInClick = {
+                authError = null
+                launcher.launch(googleSignInClient.signInIntent)
+            }
         )
     } else {
         ParentConsoleScreen(
@@ -170,8 +183,19 @@ fun ParentSignInScreen(
                 color = Color(0xFF475569)
             )
             if (error != null) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(text = error, color = Color(0xFFDC2626), fontSize = 13.sp)
+                Spacer(modifier = Modifier.height(14.dp))
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF2F2)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = error,
+                        color = Color(0xFFB91C1C),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(24.dp))
             Button(
