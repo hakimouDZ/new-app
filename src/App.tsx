@@ -5,7 +5,7 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { Download, Globe, LogOut, Plus, Smartphone, Users } from 'lucide-react';
+import { Download, Globe, LogOut, MonitorSmartphone, Plus, Smartphone, Users } from 'lucide-react';
 import { auth, googleProvider } from './firebase';
 import { getCopy } from './i18n';
 import {
@@ -46,6 +46,7 @@ import { AlertsPanel } from './components/AlertsPanel';
 import { PairDeviceModal } from './components/PairDeviceModal';
 import { ChildSimulatorDrawer } from './components/ChildSimulatorDrawer';
 import { AndroidApkGuideModal } from './components/AndroidApkGuideModal';
+import { PhoneEmulatorView } from './components/PhoneEmulatorView';
 
 type TabKey = 'overview' | 'live' | 'location' | 'apps' | 'alerts';
 
@@ -68,6 +69,7 @@ function SafeNestWorkspace() {
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [pairOpen, setPairOpen] = useState(false);
   const [simOpen, setSimOpen] = useState(false);
+  const [emulatorMode, setEmulatorMode] = useState(false);
   const [apkModalOpen, setApkModalOpen] = useState(false);
   const [seeding, setSeeding] = useState(false);
 
@@ -280,6 +282,27 @@ function SafeNestWorkspace() {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            {activeChild && (
+              <button
+                type="button"
+                onClick={() => setEmulatorMode((m) => !m)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                  emulatorMode
+                    ? 'bg-teal-700 border-teal-700 text-white'
+                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <MonitorSmartphone className="w-3.5 h-3.5" />
+                {lang === 'ar'
+                  ? emulatorMode
+                    ? 'عرض سطح المكتب'
+                    : 'محاكي الهاتفين'
+                  : emulatorMode
+                    ? 'Desktop View'
+                    : 'Phone Emulator'}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setApkModalOpen(true)}
@@ -366,6 +389,45 @@ function SafeNestWorkspace() {
                 </button>
               </div>
             </div>
+          ) : emulatorMode ? (
+            <PhoneEmulatorView
+              lang={lang}
+              childrenList={children}
+              activeChild={activeChild}
+              onSelectChild={setSelectedChildId}
+              appRules={appRules}
+              schedules={schedules}
+              geofences={geofences}
+              alerts={alerts}
+              onToggleLock={() =>
+                toggleChildLock(uid!, activeChild.id, !activeChild.isLocked)
+              }
+              onAddBonusTime={() =>
+                updateChildDailyLimit(
+                  uid!,
+                  activeChild.id,
+                  Math.min(720, activeChild.dailyLimitMinutes + 30)
+                )
+              }
+              onUpdateDailyLimit={(mins) =>
+                updateChildDailyLimit(uid!, activeChild.id, mins)
+              }
+              onUpdateAppRule={(ruleId, status, limitMins) =>
+                updateAppRuleStatus(uid!, activeChild.id, ruleId, status, limitMins)
+              }
+              onToggleSchedule={(schedId, enabled) =>
+                toggleScheduleEnabled(uid!, activeChild.id, schedId, enabled)
+              }
+              onCreateZone={(input) => createGeofence(uid!, activeChild.id, input)}
+              onResolveAlert={(alertId) =>
+                resolveSafetyAlert(uid!, activeChild.id, alertId)
+              }
+              onSimulateUpdate={(updates, ruleUsageUpdate) =>
+                simulateChildAction(uid!, activeChild.id, updates, ruleUsageUpdate)
+              }
+              onCreateAlert={(input) => createSafetyAlert(uid!, activeChild.id, input)}
+              onExitEmulator={() => setEmulatorMode(false)}
+            />
           ) : (
             <>
               {activeTab === 'overview' && (

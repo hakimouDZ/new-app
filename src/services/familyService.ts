@@ -5,7 +5,6 @@ import {
   getDoc,
   limit,
   onSnapshot,
-  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -172,7 +171,6 @@ export function subscribeChildSubcollections(
     query(
       collection(db, 'parents', uid, 'children', childId, 'alerts'),
       where('parentId', '==', uid),
-      orderBy('createdAt', 'desc'),
       limit(40)
     ),
     (snap) => {
@@ -180,6 +178,7 @@ export function subscribeChildSubcollections(
         id: d.id,
         ...(d.data() as Omit<SafetyAlert, 'id'>),
       }));
+      items.sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0));
       handlers.onAlerts(items);
     },
     (err) => handleFirestoreError(err, OperationType.LIST, `parents/${uid}/children/${childId}/alerts`)

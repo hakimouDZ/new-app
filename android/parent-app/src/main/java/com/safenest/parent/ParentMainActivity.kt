@@ -207,28 +207,33 @@ fun ParentConsoleScreen(
     val activeChild = children.firstOrNull { it.id == selectedChildId }
 
     val appRules by remember(parentId, selectedChildId) {
-        if (selectedChildId != null) repo.observeAppRules(parentId, selectedChildId!!)
-        else kotlinx.coroutines.flow.flowOf(emptyList())
+        val cid = selectedChildId
+        if (cid != null) repo.observeAppRules(parentId, cid)
+        else kotlinx.coroutines.flow.flowOf(emptyList<AppRule>())
     }.collectAsState(initial = emptyList())
 
     val schedules by remember(parentId, selectedChildId) {
-        if (selectedChildId != null) repo.observeSchedules(parentId, selectedChildId!!)
-        else kotlinx.coroutines.flow.flowOf(emptyList())
+        val cid = selectedChildId
+        if (cid != null) repo.observeSchedules(parentId, cid)
+        else kotlinx.coroutines.flow.flowOf(emptyList<DowntimeSchedule>())
     }.collectAsState(initial = emptyList())
 
     val geofences by remember(parentId, selectedChildId) {
-        if (selectedChildId != null) repo.observeGeofences(parentId, selectedChildId!!)
-        else kotlinx.coroutines.flow.flowOf(emptyList())
+        val cid = selectedChildId
+        if (cid != null) repo.observeGeofences(parentId, cid)
+        else kotlinx.coroutines.flow.flowOf(emptyList<GeofenceZone>())
     }.collectAsState(initial = emptyList())
 
     val alerts by remember(parentId, selectedChildId) {
-        if (selectedChildId != null) repo.observeAlerts(parentId, selectedChildId!!)
-        else kotlinx.coroutines.flow.flowOf(emptyList())
+        val cid = selectedChildId
+        if (cid != null) repo.observeAlerts(parentId, cid)
+        else kotlinx.coroutines.flow.flowOf(emptyList<SafetyAlert>())
     }.collectAsState(initial = emptyList())
 
     val commands by remember(parentId, selectedChildId) {
-        if (selectedChildId != null) repo.observePendingCommands(parentId, selectedChildId!!)
-        else kotlinx.coroutines.flow.flowOf(emptyList())
+        val cid = selectedChildId
+        if (cid != null) repo.observePendingCommands(parentId, cid)
+        else kotlinx.coroutines.flow.flowOf(emptyList<RemoteCommand>())
     }.collectAsState(initial = emptyList())
 
     Scaffold(

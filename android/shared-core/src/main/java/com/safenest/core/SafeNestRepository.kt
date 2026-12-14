@@ -3,7 +3,6 @@ package com.safenest.core
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
-import com.google.firebase.firestore.Query
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -106,13 +105,12 @@ class SafeNestRepository(private val db: FirebaseFirestore) {
             .collection("children").document(childId)
             .collection("alerts")
             .whereEqualTo("parentId", parentId)
-            .orderBy("createdAt", Query.Direction.DESCENDING)
             .limit(40)
             .addSnapshotListener { snap, err ->
                 if (err != null || snap == null) return@addSnapshotListener
                 val items = snap.documents.mapNotNull { doc ->
                     doc.toObject(SafetyAlert::class.java)?.copy(id = doc.id)
-                }
+                }.sortedByDescending { it.createdAt?.seconds ?: 0L }
                 trySend(items)
             }
         awaitClose { reg.remove() }
@@ -123,13 +121,12 @@ class SafeNestRepository(private val db: FirebaseFirestore) {
             .collection("children").document(childId)
             .collection("commands")
             .whereEqualTo("parentId", parentId)
-            .orderBy("createdAt", Query.Direction.DESCENDING)
             .limit(20)
             .addSnapshotListener { snap, err ->
                 if (err != null || snap == null) return@addSnapshotListener
                 val items = snap.documents.mapNotNull { doc ->
                     doc.toObject(RemoteCommand::class.java)?.copy(id = doc.id)
-                }
+                }.sortedByDescending { it.createdAt?.seconds ?: 0L }
                 trySend(items)
             }
         awaitClose { reg.remove() }
